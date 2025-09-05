@@ -104,6 +104,42 @@ class Image(commands.Cog):
 
         await ctx.send(file=f, embed=embed)
 
+    async def option_handler(
+        self,
+        ctx: commands.Context,
+        prompt: discord.Message,
+        options: dict[str, Any],
+        default_arg: Any
+    ) -> Any:
+        """Add emojis to a prompt-for-options embed, return an argument to pass to image handler."""
+
+        # add reactions to msg
+        for emoji in options:
+            await prompt.add_reaction(emoji)
+            await asyncio.sleep(0.36)
+
+        # define check for position vote
+        def check(reaction: discord.Reaction, user: discord.User) -> bool:
+            is_author = user == ctx.message.author
+            is_msg = reaction.message.id == prompt.id
+            is_valid = reaction.emoji in options
+
+            return is_author and is_msg and is_valid
+
+        # define default position, listen for user to specify different one
+        try:
+            reaction = await self.bot.wait_for('reaction_add', check=check, timeout=10)
+            arg = options[reaction[0].emoji]
+
+        except asyncio.TimeoutError:
+            arg = default_arg
+
+        # delete prompt and vote, send image
+        await asyncio.sleep(0.36)
+        await prompt.delete()
+
+        return arg
+
     @commands.command(aliases=['acidify'], brief='A funky image breaker.')
     @commands.cooldown(2, 10, commands.BucketType.guild)
     @shared_max_concurrency(eface_bucket)
@@ -259,34 +295,9 @@ class Image(commands.Cog):
             footer='Timeout = 10 seconds'
         )
         prompt = await ctx.send(embed=embed)
-        await asyncio.sleep(0.36)
 
         options = {'✅': True, '❌': False}
-
-        # add reactions to msg
-        for emoji in options:
-            await prompt.add_reaction(emoji)
-            await asyncio.sleep(0.36)
-
-        # define check for position vote
-        def check(reaction: discord.Reaction, user: discord.User) -> bool:
-            is_author = user == ctx.message.author
-            is_msg = reaction.message.id == prompt.id
-            is_valid = reaction.emoji in options
-
-            return is_author and is_msg and is_valid
-
-        # define default position, listen for user to specify different one
-        try:
-            reaction = await self.bot.wait_for('reaction_add', check=check, timeout=10)
-            flip = options[reaction[0].emoji]
-
-        except asyncio.TimeoutError:
-            flip = False
-
-        # delete prompt and vote, send image
-        await asyncio.sleep(0.36)
-        await prompt.delete()
+        flip = await self.option_handler(ctx, prompt, options, False)
 
         effect = 'currents'
         title = random.choice(CURRENTS)
@@ -462,34 +473,9 @@ class Image(commands.Cog):
             footer='Timeout = 10 seconds'
         )
         prompt = await ctx.send(embed=embed)
-        await asyncio.sleep(0.36)
 
         options = {'↖️': 1, '↗️': 2, '↙️': 3, '↘️': 4}
-
-        # add reactions to msg
-        for emoji in options:
-            await prompt.add_reaction(emoji)
-            await asyncio.sleep(0.36)
-
-        # define check for position vote
-        def check(reaction: discord.Reaction, user: discord.User) -> bool:
-            is_author = user == ctx.message.author
-            is_msg = reaction.message.id == prompt.id
-            is_valid = reaction.emoji in options
-
-            return is_author and is_msg and is_valid
-
-        # define default position, listen for user to specify different one
-        try:
-            reaction = await self.bot.wait_for('reaction_add', check=check, timeout=10)
-            position = options[reaction[0].emoji]
-
-        except asyncio.TimeoutError:
-            position = 4
-
-        # delete prompt and vote, send image
-        await asyncio.sleep(0.36)
-        await prompt.delete()
+        position = await self.option_handler(ctx, prompt, options, 4)
 
         effect = 'pingbadge'
         title = 'verpingt!'
